@@ -29,6 +29,6 @@ for bad in [
     try:
         patch_text(bad)
         raise AssertionError("Unexpected manifest accepted")
-    except ValueError:
+    except (ValueError, ET.ParseError):
         pass
 print("PASS: profileable only, no debugging, unchanged existing provider/service and package")
