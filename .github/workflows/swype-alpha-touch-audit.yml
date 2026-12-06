@@ -4,6 +4,9 @@ on:
     paths:
       - '.github/workflows/swype-alpha-touch-audit.yml'
       - 'performance/tools/audit_alphainput_touch.py'
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 permissions:
   contents: read
