@@ -30,7 +30,7 @@ METHOD = re.compile(r"(?m)^[ \t]*\.method\b([^\n]*)\n")
 END_METHOD = re.compile(r"(?m)^[ \t]*\.end method\s*$")
 INVOKE = re.compile(r"^[ \t]*invoke-[a-z/-]+\s+")
 MOVE_RESULT = re.compile(r"^[ \t]*move-result(?:-object|-wide)?\s+")
-BEGIN_END = "    invoke-static {}, " + HELPER + "->{}()V\n"
+BEGIN_END = "    invoke-static {{}}, " + HELPER + "->{}()V\n"
 
 
 def helper_source():
