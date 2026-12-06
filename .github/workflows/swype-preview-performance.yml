@@ -1,0 +1,85 @@
+name: Swype preview responsiveness unsigned test APK
+on:
+  push:
+    paths:
+      - '.github/workflows/swype-preview-performance.yml'
+      - 'performance/tools/patch_preview_duration.py'
+      - 'performance/tools/test_preview_duration.py'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  preview-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install apktool
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y apktool
+      - name: Unit test guarded preview-only patch
+        run: |
+          set -euo pipefail
+          python3 performance/tools/test_preview_duration.py
+      - name: Fetch and verify working TEST3 base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p input build
+          gh release download swype-gif-test --repo "$GITHUB_REPOSITORY" --pattern 'Swype-3722-EmojiStrip-CODE-FIX-TEST3.apk' --dir input
+          echo '22080f447de71f5f1b9dd1d8ca191a6b4db64510fbdff38000235742aed05d23  input/Swype-3722-EmojiStrip-CODE-FIX-TEST3.apk' | sha256sum -c
+      - name: Modify only preview post-release hide delay
+        run: |
+          set -euo pipefail
+          apktool d -f -r input/Swype-3722-EmojiStrip-CODE-FIX-TEST3.apk -o decoded
+          python3 performance/tools/patch_preview_duration.py decoded | tee build/patch-report.txt
+          apktool b decoded -o build/rebuilt.apk
+          unzip -p build/rebuilt.apk classes.dex > build/patched.dex
+          python3 - <<'PY'
+          from pathlib import Path
+          dex=Path('build/patched.dex').read_bytes()
+          assert dex[:4] == bytes((100, 101, 120, 10)), 'Invalid DEX header'
+          assert b'KeyPreviewManager$StyleParams' in dex
+          assert b'postReleaseHideDelay' in dex
+          print('PASS: new DEX includes original preview timing class')
+          PY
+      - name: Assemble unsigned diagnostic APK, preserving all other original resources
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          base=Path('input/Swype-3722-EmojiStrip-CODE-FIX-TEST3.apk')
+          target=Path('build/Swype-3722-PREVIEW-80MS-UNSIGNED-DO-NOT-INSTALL.apk')
+          dex=Path('build/patched.dex').read_bytes()
+          with ZipFile(base) as src, ZipFile(target,'w') as dst:
+              assert 'classes2.dex' not in src.namelist()
+              for item in src.infolist():
+                  n=item.filename
+                  if n.startswith('META-INF/') and n.endswith(('.SF','.RSA','.DSA','.EC')):
+                      continue
+                  dst.writestr(item,dex if n=='classes.dex' else src.read(n))
+          with ZipFile(base) as src,ZipFile(target) as dst:
+              assert dst.testzip() is None
+              assert src.read('classes.dex') != dst.read('classes.dex')
+              for n in src.namelist():
+                  if n=='classes.dex' or (n.startswith('META-INF/') and n.endswith(('.SF','.RSA','.DSA','.EC'))):
+                      continue
+                  assert src.read(n)==dst.read(n),n
+          print('PASS: 3722 emojis, theme resources, manifest and all non-code data are byte-identical')
+          PY
+          sha256sum build/Swype-3722-PREVIEW-80MS-UNSIGNED-DO-NOT-INSTALL.apk > build/checksums.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swype-preview-80ms-unsigned-do-not-install
+          path: |
+            build/Swype-3722-PREVIEW-80MS-UNSIGNED-DO-NOT-INSTALL.apk
+            build/patch-report.txt
+            build/checksums.txt
+          retention-days: 7
+# Diagnostic unsigned APK. Do not install until signed with matching original key.

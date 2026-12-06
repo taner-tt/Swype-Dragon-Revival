@@ -1,0 +1,47 @@
+name: Swype typing latency read-only audit
+on:
+  push:
+    paths:
+      - '.github/workflows/swype-typing-latency-audit.yml'
+      - 'performance/tools/audit_input_latency.py'
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install apktool
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y apktool
+      - name: Download verified, working Swype TEST3 baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p input reports
+          gh release download swype-gif-test --repo "$GITHUB_REPOSITORY" --pattern 'Swype-3722-EmojiStrip-CODE-FIX-TEST3.apk' --dir input
+          echo '22080f447de71f5f1b9dd1d8ca191a6b4db64510fbdff38000235742aed05d23  input/Swype-3722-EmojiStrip-CODE-FIX-TEST3.apk' | sha256sum -c
+      - name: Decode and audit keyboard timing without modifying APK
+        run: |
+          set -euo pipefail
+          apktool d -f -r input/Swype-3722-EmojiStrip-CODE-FIX-TEST3.apk -o decoded
+          python3 performance/tools/audit_input_latency.py decoded reports/input-latency-audit.json
+          python3 - <<'PY'
+          import json
+          r=json.load(open('reports/input-latency-audit.json'))
+          assert r['classes_scanned'] > 0
+          assert r['method_matches'] > 0
+          print('PASS: read-only audit', r['classes_scanned'], 'classes', r['method_matches'], 'matched methods')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swype-input-latency-audit-read-only
+          path: reports/input-latency-audit.json
+          retention-days: 7
