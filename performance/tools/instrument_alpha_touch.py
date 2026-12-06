@@ -57,7 +57,7 @@ def instrument_method(body, calls):
             label = calls[target]
             output.append(f"    {MARKER} START {label}\n")
             output.append(f'    const-string {scratch}, "{label}"\n')
-            output.append(f"    invoke-static {{{scratch}}}, {BEGIN}\n")
+            output.append(f"    invoke-static/range {{{scratch} .. {scratch}}}, {BEGIN}\n")
             output.append(line)
             i += 1
             # A move-result MUST immediately follow invoke-*; preserve it.
