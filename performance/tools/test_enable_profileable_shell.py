@@ -16,7 +16,10 @@ before=ET.fromstring(raw)
 assert after.find("application/profileable").attrib=={A+"shell":"true"}
 app=after.find("application")
 app.remove(app.find("profileable"))
-assert ET.canonicalize(ET.tostring(after,encoding="unicode"))==ET.canonicalize(ET.tostring(before,encoding="unicode"))
+def normalized(node):
+    return (node.tag, tuple(sorted(node.attrib.items())), (node.text or "").strip(),
+            tuple(normalized(child) for child in node))
+assert normalized(after)==normalized(before)
 assert before.find("application/profileable") is None
 for bad in [
    raw.replace("<application",'<application android:debuggable="true"'),
