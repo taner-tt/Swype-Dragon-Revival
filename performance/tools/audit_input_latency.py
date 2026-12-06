@@ -25,7 +25,7 @@ pattern = re.compile(
     r"tapTimeout|multiTap|debounce|"
     r"delayMillis|repeatInterval|refreshCandidates)"
 )
-methods = re.compile(r"(?ms)^\\s*\\.method\\b([^\\n]*)\\n(.*?)^\\s*\\.end method")
+methods = re.compile(r"(?ms)^\s*\.method\b([^\n]*)\n(.*?)^\s*\.end method")
 results = []
 candidates = 0
 for path in sorted(root.glob("smali*/com/nuance/swype/**/*.smali")):
@@ -44,7 +44,7 @@ for path in sorted(root.glob("smali*/com/nuance/swype/**/*.smali")):
         for i in hits[:12]:
             begin = max(0, i - 5)
             finish = min(len(lines), i + 6)
-            windows.append({"line": i + 1, "context": "\\n".join(lines[begin:finish])[:1800]})
+            windows.append({"line": i + 1, "context": "\n".join(lines[begin:finish])[:1800]})
         results.append({"class": str(path.relative_to(root)),
                         "signature": sig.strip(), "matches": windows})
 resources = []
