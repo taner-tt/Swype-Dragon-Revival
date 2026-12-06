@@ -5,6 +5,7 @@ on:
       - '.github/workflows/swype-sync-tap-audit.yml'
       - 'performance/tools/audit_sync_tap_path.py'
       - 'performance/tools/audit_candidate_queue_readonly.py'
+      - 'performance/tools/audit_xt9_engine_ownership_readonly.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -33,6 +34,8 @@ jobs:
           test -s reports/tap-sync-audit.json
           python3 performance/tools/audit_candidate_queue_readonly.py decoded reports/candidate-queue-audit.json | tee reports/candidate-queue-summary.txt
           test -s reports/candidate-queue-audit.json
+          python3 performance/tools/audit_xt9_engine_ownership_readonly.py decoded reports/xt9-engine-ownership-readonly.json
+          test -s reports/xt9-engine-ownership-readonly.json
       - uses: actions/upload-artifact@v4
         with:
           name: swype-tap-sync-callgraph-readonly
