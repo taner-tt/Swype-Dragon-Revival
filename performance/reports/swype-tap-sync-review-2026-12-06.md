@@ -48,3 +48,14 @@ Used original uploaded 125,463,347-byte `.perfetto-trace`, directly decoded Andr
 **Revised priority**: investigate the `ACTION_UP` release path and why a small subset of releases block before final editor send. Native XT9 / terminal touch state remain candidates, but are **not proven causes**. Do not patch `InputConnection` or change XT9 based solely on this analysis.
 
 **Safety**: No APK changes, no signing, no loggers or instrumentation added.
+
+### Breakdown by finger event type (736 total)
+
+| Event | Count | Median duration | Maximum | Over 50ms |
+|---|---:|---:|---:|---:|
+| `ACTION_DOWN` | 138 | 1.852ms | 6.444ms | 0 |
+| `ACTION_MOVE` | 456 | 1.127ms | 3.693ms | 0 |
+| `ACTION_UP` | 138 | 2.492ms | 243.908ms | **6 (4.35%)** |
+| Pointer-down / pointer-up | 4 | ~2ms | 2.797ms | 0 |
+
+**All extreme 89-244ms stalls are concentrated in 6 of the 138 ACTION_UPs; none in 138 downs or 456 moves.**
