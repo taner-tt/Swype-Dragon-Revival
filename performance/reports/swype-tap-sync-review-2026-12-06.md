@@ -71,3 +71,27 @@ A single generic `onTouch` timing record cannot locate which of those branches c
 The already captured 736 onTouch slices can separate **ACTION_DOWN/MOVE/UP**, but lack unique in-method instrumentation or sampled Java call stacks for each `touchEnded` branch. The trace **cannot** truthfully identify which of three `processStoredTouch` callsites, or whether `WordRecaptureWrapper` vs `AutospaceHandler`, ran in those six slow events.
 
 Next safe test is **non-APK Android `am profile start --sampling 1000`** with the existing installed version, conditional on device supporting profiling of this app. An associated Windows PowerShell collection script has been produced for the user. It never writes Smali or changes APK/app data. If Android refuses permission/non-profileable app, preserve the current working keyboard and report the limitation. Profiling is sampled and does not guarantee capturing all rare stalls. 
+
+## ART sampled method trace update — confirmed candidate-generation hotspot
+
+The user installed the safe profileable test APK and supplied `swype-touch-sampling.trace` (ART trace version 3, 43.616 sec, PID 19250). Binary method trace decoded using 14-byte records and a per-thread event-stack; no app patch. This is **a different measurement session** from the older Perfetto ftrace.
+
+Main thread (ART thread id 3) **observed method instances**, with estimated sample-boundary elapsed times:
+
+| Method | Instances | >=100 ms | Median elapsed |
+|---|---:|---:|---:|
+| `XT9CoreInput.getCandidates` / `common_getSuggestions` | 153 | **112** | **145.49 ms** |
+| `AlphaInputView$3.touchEnded` | 137 | **5** | 1.25 ms |
+| `XT9CoreInput.processStoredTouch` / `common_processStoredTouch` | 129 | **0** | 1.22 ms |
+| `AppSpecificInputConnection.reSyncFromEditor` | 17 | 0 | 12.64 ms |
+
+**All five >100ms sampled `touchEnded` instances enclose slow `XT9CoreInput.getCandidates → common_getSuggestions`**:
+- `touchEnded` 186.333ms wall /27.357ms thread CPU, nested `getCandidates` 184.794ms wall/25.847ms CPU
+- 156.486/22.022, nested 154.15/19.72ms
+- 145.799/12.529, nested 144.29/11.09ms
+- 140.654/19.593, nested 138.19/17.32ms
+- 136.968/23.241, nested 135.81/22.09ms
+
+Crucially many of the 112 slow `getCandidates` invocations happen **outside** `touchEnded`, triggered by `handleMessage` on Swype's main thread (up to 214.59ms wall). Such asynchronous-by-message-but-main-thread work can delay subsequent taps. `processStoredTouch` itself was comparatively fast (max observed 4.636ms) and is no longer the leading hotspot.
+
+**Scope**: ART sampling yields approximate boundaries and cannot prove which native XT9 internal condition stalls (low CPU vs wall time suggests waiting/scheduling). Disabling displayed suggestions in user settings did not perceptibly help, but may not disable native getCandidates. Do **not** disable predictions, remove `getCandidates`, or alter touch smali without first tracing all message-based candidate-update callers and preserving swipe/autocorrection. Prior VerifyError makes unchecked instrumentation unsafe. Existing working APK remains intact.
