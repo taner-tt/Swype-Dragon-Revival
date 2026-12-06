@@ -34,7 +34,11 @@ def patch_text(text: str) -> str:
     if profile is None or profile.attrib != {A+"shell":"true"}:
         raise ValueError("Profileable flag not applied")
     cap.remove(profile)
-    if ET.canonicalize(ET.tostring(check,encoding="unicode")) != ET.canonicalize(ET.tostring(root,encoding="unicode")):
+    def semantic_tree(node):
+        return (node.tag, tuple(sorted(node.attrib.items())),
+                (node.text or "").strip(),
+                tuple(semantic_tree(child) for child in node))
+    if semantic_tree(check) != semantic_tree(root):
         raise ValueError("Unexpected manifest change")
     return output
 
