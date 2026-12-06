@@ -4,6 +4,7 @@ on:
     paths:
       - '.github/workflows/swype-sync-tap-audit.yml'
       - 'performance/tools/audit_sync_tap_path.py'
+      - 'performance/tools/audit_candidate_queue_readonly.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -30,6 +31,8 @@ jobs:
           apktool d -f -r original/Swype-3722-EmojiStrip-CODE-FIX-TEST3.apk -o decoded
           python3 performance/tools/audit_sync_tap_path.py decoded reports/tap-sync-audit.json | tee reports/summary.txt
           test -s reports/tap-sync-audit.json
+          python3 performance/tools/audit_candidate_queue_readonly.py decoded reports/candidate-queue-audit.json | tee reports/candidate-queue-summary.txt
+          test -s reports/candidate-queue-audit.json
       - uses: actions/upload-artifact@v4
         with:
           name: swype-tap-sync-callgraph-readonly
