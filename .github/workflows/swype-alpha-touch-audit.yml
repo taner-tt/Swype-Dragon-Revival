@@ -1,0 +1,47 @@
+name: Investigate AlphaInputView touch dispatch
+on:
+  push:
+    paths:
+      - '.github/workflows/swype-alpha-touch-audit.yml'
+      - 'performance/tools/audit_alphainput_touch.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y apktool
+      - name: Fetch SHA256 verified TEST3 original APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p input reports
+          gh release download swype-gif-test --repo "$GITHUB_REPOSITORY" --pattern 'Swype-3722-EmojiStrip-CODE-FIX-TEST3.apk' --dir input
+          echo '22080f447de71f5f1b9dd1d8ca191a6b4db64510fbdff38000235742aed05d23  input/Swype-3722-EmojiStrip-CODE-FIX-TEST3.apk' | sha256sum -c
+      - name: Inspect real touch handler bytecode without patching
+        run: |
+          set -euo pipefail
+          apktool d -f -r input/Swype-3722-EmojiStrip-CODE-FIX-TEST3.apk -o decoded
+          python3 performance/tools/audit_alphainput_touch.py decoded reports/alpha-input-touch.json
+          python3 - <<'PY'
+          import json
+          r=json.load(open('reports/alpha-input-touch.json'))
+          assert r['methods'], "Expected actual AlphaInputView touch methods"
+          print('PASS:',len(r['methods']),'methods')
+          for x in r['methods']:
+            if 'onTouch' in x['signature']:
+              print('TOUCH:',x['signature'],'lines:',x['line_count'])
+              for call in x['calls'][:100]: print(' ',call['target'])
+              for line in x['potential_blocking_or_delayed_lines'][:50]: print('  RISK:',line)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swype-alpha-touch-readonly-report
+          path: reports/alpha-input-touch.json
+          retention-days: 7
