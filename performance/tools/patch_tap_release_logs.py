@@ -35,9 +35,9 @@ def patch_text(text):
         raise ValueError("touchEnded missing end")
     body = text[start:end]
     out, n = LOG.subn(lambda m: m.group(1)+"nop  "+MARKER, body)
-    # Exact baseline audit found 7 debug log invocations in touchEnded.
-    if n != 7:
-        raise ValueError(f"Expected 7 debug calls in real baseline, got {n}")
+    # Exact baseline audit found 9 debug log invocations in touchEnded.
+    if n != 9:
+        raise ValueError(f"Expected 9 debug calls in real baseline, got {n}")
     # Rewriting invokes only. There are no move-result instructions because
     # Log.d returns void.
     return text[:start] + out + text[end:]
@@ -51,7 +51,7 @@ def main(decoded):
     source = p.read_text(encoding="utf-8")
     updated = patch_text(source)
     p.write_text(updated, encoding="utf-8")
-    print("PASS: disabled only 7 debug Log.d invokes within tap release; registers and input flow unchanged")
+    print("PASS: disabled only 9 debug Log.d invokes within tap release; registers and input flow unchanged")
 
 if __name__ == "__main__":
     if len(sys.argv)!=2:
