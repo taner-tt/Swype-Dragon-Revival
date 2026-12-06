@@ -95,3 +95,11 @@ Main thread (ART thread id 3) **observed method instances**, with estimated samp
 Crucially many of the 112 slow `getCandidates` invocations happen **outside** `touchEnded`, triggered by `handleMessage` on Swype's main thread (up to 214.59ms wall). Such asynchronous-by-message-but-main-thread work can delay subsequent taps. `processStoredTouch` itself was comparatively fast (max observed 4.636ms) and is no longer the leading hotspot.
 
 **Scope**: ART sampling yields approximate boundaries and cannot prove which native XT9 internal condition stalls (low CPU vs wall time suggests waiting/scheduling). Disabling displayed suggestions in user settings did not perceptibly help, but may not disable native getCandidates. Do **not** disable predictions, remove `getCandidates`, or alter touch smali without first tracing all message-based candidate-update callers and preserving swipe/autocorrection. Prior VerifyError makes unchecked instrumentation unsafe. Existing working APK remains intact.
+
+### Correlated static callsites
+
+Previous read-only `alpha-input-touch.json` audit confirms **two independently important** candidate generation routes:
+1. `AlphaInputView.handleFunctionKey` (invoked from `touchEnded` release path) directly calls `XT9CoreAlphaInput.getCandidates()`. It also checks `CandidatesBuilderHandler.hasPendingBuild()` and `removePendingBuild()`. Do not assume safe elimination of call: it may supply default candidate for space, enter or committed word.
+2. `AlphaInputView$1.handleMessage` calls `AlphaInputView.updateSuggestions(Candidates.Source)` and other handlers. ART captured many `handleMessage -> getCandidates -> common_getSuggestions` stacks. Message code and actual candidate lifetime need to be identified before any coalescing/debounce. Neither UI suggestion toggle nor vibration disabled this path in subjective testing.
+
+**Engineering priority**: map `CandidatesBuilderHandler` message scheduling, check whether multiple queued updates can be safely coalesced *without dropping latest state*, and review XT9 mutex/native boundary. No APK modifications from this audit.
