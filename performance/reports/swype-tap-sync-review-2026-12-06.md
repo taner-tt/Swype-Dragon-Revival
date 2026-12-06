@@ -29,3 +29,22 @@ The script indexed 23,791 Nuance Smali methods and traversed 172 methods over th
 
 ## Next engineering decision
 Use the *already uploaded* system trace to investigate the thread sleep's blocked reasons and Binder/IME events, or gather stack samples from a safe nonpatched build. If the editor interaction is confirmed, optimize unnecessary repeated `getTextBeforeCursor`/selection query calls with exact behavioral tests. Preserve swipe typing, suggestion behavior, long presses, GIF, Emoji 3722 and RDR black.
+
+## UPDATE — Direct inspection of the user's original Perfetto protobuf (same day)
+
+**This supersedes the earlier hypothesis that a slow response from an editor-side InputConnection Binder call is the leading explanation.**
+
+Used original uploaded 125,463,347-byte `.perfetto-trace`, directly decoded Android ftrace `print` begin/end messages for main thread TID 24170 and `binder_transaction` message timestamps. The Perfetto trace processor CLI was unavailable, so this is a targeted protobuf inspection, not a full Perfetto SQL/scheduler analysis.
+
+736 complete `View.onTouchListener#onTouch – AlphaInputView` slices:
+- median **1.535ms**, p75 **2.130ms**, p90 **3.693ms**, p95 **4.819ms**, p99 **6.908ms** (nearest-rank-ish sorted index definition for p99).
+- **6/736 (0.82%)** took >50ms: **89.337**, **127.939**, **151.133**, **153.668**, **182.436**, **243.908ms**.
+- Every one of these six was an **`ACTION_UP`** finger-release event, verified against the immediately preceding matching `dispatchInputEvent MotionEvent UP` trace label.
+- The other 730 were <=7.646ms (largest remaining).
+- A corresponding `binder_transaction` to process 18250 with **code 10, flags 17 (oneway bit set)** appears **at the *end*** of five of six outliers, at offsets 89.074/89.337, 127.791/127.939, 150.694/151.133, 153.549/153.668 and 182.309/182.436ms respectively. This is **consistent with an input/editor operation following a long period inside Swype before sending**, NOT proof of a wait for a slow reply from the editor. The sixth outlier (243.908ms) has other binder calls to 18250 at 242.946 and 243.267ms.
+- A synchronous binder call with flags 16 during the 89ms case, at offset 11.062ms, was followed by an incoming Binder reply at approximately 11.178ms; this particular call cannot alone account for the remainder of the 89ms interval.
+- The ftrace packet stream as inspected had *no ordinary ftrace `sched_switch` event (field 4)*. Although the user's Perfetto screenshot displays 51.2ms of Sleeping for one example, our restricted decoder **cannot identify the sleep syscall, exact blocking stack, owner thread or native XT9 function**. No assertion about a lock, text editor wait, vsync, or scheduler root cause is justified.
+
+**Revised priority**: investigate the `ACTION_UP` release path and why a small subset of releases block before final editor send. Native XT9 / terminal touch state remain candidates, but are **not proven causes**. Do not patch `InputConnection` or change XT9 based solely on this analysis.
+
+**Safety**: No APK changes, no signing, no loggers or instrumentation added.
