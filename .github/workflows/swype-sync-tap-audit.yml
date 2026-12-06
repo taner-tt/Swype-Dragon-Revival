@@ -1,0 +1,43 @@
+name: Swype tap synchronous-call read-only audit
+on:
+  push:
+    paths:
+      - '.github/workflows/swype-sync-tap-audit.yml'
+      - 'performance/tools/audit_sync_tap_path.py'
+      - 'performance/tools/audit_candidate_queue_readonly.py'
+      - 'performance/tools/audit_xt9_engine_ownership_readonly.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y apktool
+      - name: Fetch and verify trusted source APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p original reports
+          gh release download swype-gif-test --repo "$GITHUB_REPOSITORY" --pattern 'Swype-3722-EmojiStrip-CODE-FIX-TEST3.apk' --dir original
+          echo '22080f447de71f5f1b9dd1d8ca191a6b4db64510fbdff38000235742aed05d23  original/Swype-3722-EmojiStrip-CODE-FIX-TEST3.apk' | sha256sum -c
+      - name: Analyze call graph without modifying APK
+        run: |
+          set -euo pipefail
+          apktool d -f -r original/Swype-3722-EmojiStrip-CODE-FIX-TEST3.apk -o decoded
+          python3 performance/tools/audit_sync_tap_path.py decoded reports/tap-sync-audit.json | tee reports/summary.txt
+          test -s reports/tap-sync-audit.json
+          python3 performance/tools/audit_candidate_queue_readonly.py decoded reports/candidate-queue-audit.json | tee reports/candidate-queue-summary.txt
+          test -s reports/candidate-queue-audit.json
+          python3 performance/tools/audit_xt9_engine_ownership_readonly.py decoded reports/xt9-engine-ownership-readonly.json
+          test -s reports/xt9-engine-ownership-readonly.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: swype-tap-sync-callgraph-readonly
+          path: reports/
+          retention-days: 7
