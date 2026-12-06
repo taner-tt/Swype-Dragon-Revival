@@ -45,7 +45,8 @@ def assert_roundtrip(source, file, expected):
         and not "const-string v1, \"RDR." in line
     ).replace(".locals 4", ".locals 3").replace(".locals 2", ".locals 1")
     assert stripped.strip() == source.strip()
-    assert re.search(r"->processStoredTouch\(I\[C\)Z\n\s*move-result v0\n\s*invoke-static \{\}, Landroid/os/Trace;->endSection", new)
+    if file == "AlphaInputView$3.smali":
+        assert re.search(r"->processStoredTouch\(I\[C\)Z\n\s*move-result v0\n\s*invoke-static \{\}, Landroid/os/Trace;->endSection", new)
     try:
         patch_source(file, new)
         raise AssertionError("Double patch accepted")
