@@ -65,3 +65,9 @@ Used original uploaded 125,463,347-byte `.perfetto-trace`, directly decoded Andr
 Re-read the previously produced callgraph JSON for the concrete `AlphaInputView$3.touchEnded` body (855 Smali lines). It has **three distinct static callsites** for `XT9CoreAlphaInput.processStoredTouch(I[C)Z`, **two** for `AlphaInputView.onText(CharSequence,J)`, and paths through `WordRecaptureWrapper.onCharKey`, `AutospaceHandler.onCharKey`, `setKeyState`, `hideKeyPreview`, `clearAllKeys`, `updateShiftKeyState`, and `InputContextRequestHandler.commitText`. They are **alternative branches**, not a claim that each executes three times for one tap.
 
 A single generic `onTouch` timing record cannot locate which of those branches consumed the 51ms Sleeping. The known long `ACTION_UP` outliers and the terminal Binder send favor investigating **pre-commit release handling**, while a time-consuming native XT9 call remains an **unproven** possibility. No direct patch to XT9 or `InputConnection` follows from this evidence. Production APK unchanged.
+
+## Subsequent diagnostic decision (2026-12-06, no app code changes)
+
+The already captured 736 onTouch slices can separate **ACTION_DOWN/MOVE/UP**, but lack unique in-method instrumentation or sampled Java call stacks for each `touchEnded` branch. The trace **cannot** truthfully identify which of three `processStoredTouch` callsites, or whether `WordRecaptureWrapper` vs `AutospaceHandler`, ran in those six slow events.
+
+Next safe test is **non-APK Android `am profile start --sampling 1000`** with the existing installed version, conditional on device supporting profiling of this app. An associated Windows PowerShell collection script has been produced for the user. It never writes Smali or changes APK/app data. If Android refuses permission/non-profileable app, preserve the current working keyboard and report the limitation. Profiling is sampled and does not guarantee capturing all rare stalls. 
