@@ -59,3 +59,9 @@ Used original uploaded 125,463,347-byte `.perfetto-trace`, directly decoded Andr
 | Pointer-down / pointer-up | 4 | ~2ms | 2.797ms | 0 |
 
 **All extreme 89-244ms stalls are concentrated in 6 of the 138 ACTION_UPs; none in 138 downs or 456 moves.**
+
+## Focused follow-up: exact branches visible in tap-release method
+
+Re-read the previously produced callgraph JSON for the concrete `AlphaInputView$3.touchEnded` body (855 Smali lines). It has **three distinct static callsites** for `XT9CoreAlphaInput.processStoredTouch(I[C)Z`, **two** for `AlphaInputView.onText(CharSequence,J)`, and paths through `WordRecaptureWrapper.onCharKey`, `AutospaceHandler.onCharKey`, `setKeyState`, `hideKeyPreview`, `clearAllKeys`, `updateShiftKeyState`, and `InputContextRequestHandler.commitText`. They are **alternative branches**, not a claim that each executes three times for one tap.
+
+A single generic `onTouch` timing record cannot locate which of those branches consumed the 51ms Sleeping. The known long `ACTION_UP` outliers and the terminal Binder send favor investigating **pre-commit release handling**, while a time-consuming native XT9 call remains an **unproven** possibility. No direct patch to XT9 or `InputConnection` follows from this evidence. Production APK unchanged.
