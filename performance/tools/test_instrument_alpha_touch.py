@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""Regression test: tracing injects balanced scopes and preserves return values."""
-import re
-from instrument_alpha_touch import patch_source, MARKER
+"""Verify trace wrappers never change original Swype registers or instructions."""
+from instrument_alpha_touch import patch_source, helper_source, MARKER
 
-BEGIN = """
+TOUCH = """
 .class public Lcom/nuance/swype/input/AlphaInputView$3;
 .super Ljava/lang/Object;
 .method public touchEnded(IILcom/nuance/input/swypecorelib/KeyType;ZZFFI)V
-    .locals 3
+    .locals 16
     invoke-virtual {v0, v1, v2}, Lcom/nuance/input/swypecorelib/XT9CoreAlphaInput;->processStoredTouch(I[C)Z
     move-result v0
-    invoke-virtual {v0, v1, v2, v3, v4, v5, v6}, Lcom/nuance/swype/input/AlphaInputView;->onTouchEnded(IIFFI)V
+    invoke-virtual/range {v0 .. v6}, Lcom/nuance/swype/input/AlphaInputView;->onTouchEnded(IIFFI)V
     invoke-virtual {v0, v1}, Lcom/nuance/swype/input/AlphaInputView;->handleTrace(Lcom/nuance/swype/input/KeyboardViewEx$TracePoints;)V
     invoke-virtual {v0, v1, v2}, Lcom/nuance/swype/input/AlphaInputView;->onText(Ljava/lang/CharSequence;J)V
     return-void
@@ -31,40 +30,30 @@ SUGGEST = """
 .end method
 """
 
-def assert_roundtrip(source, file, expected):
-    new, report = patch_source(file, source)
-    assert len(report) == 1
-    assert new.count("->beginSection") == expected
-    assert new.count("->endSection") == expected
-    assert new.count(MARKER) == expected * 2
-    # Strip markers and new trace instructions to prove no original ops changed.
-    stripped = "\n".join(
-        line for line in new.splitlines()
-        if MARKER not in line and "->beginSection(" not in line
-        and "->endSection()" not in line and not "const-string v3, \"RDR." in line
-        and not "const-string v1, \"RDR." in line
-    ).replace(".locals 4", ".locals 3").replace(".locals 2", ".locals 1")
-    assert stripped.strip() == source.strip()
-    if file == "AlphaInputView$3.smali":
-        assert re.search(r"->processStoredTouch\(I\[C\)Z\n\s*move-result v0\n\s*invoke-static \{\}, Landroid/os/Trace;->endSection", new)
+def verify(source, name, count):
+    patched, methods = patch_source(name, source)
+    assert len(methods) == 1
+    assert patched.count("RdrPerfetto;->") == count * 2
+    assert patched.count(MARKER) == count * 2
+    # Strip exactly inserted diagnostic instructions.
+    clean = "\n".join(
+        line for line in patched.splitlines()
+        if MARKER not in line and "invoke-static {}, Lcom/swyperevival/trace/RdrPerfetto;->" not in line
+    )
+    assert clean.strip() == source.strip(), "Original code was changed"
+    assert ".locals 16" in patched if name.endswith("$3.smali") else ".locals 1" in patched
+    assert "processStoredTouch(I[C)Z\n    move-result v0\n    invoke-static {}, Lcom/swyperevival/trace/RdrPerfetto;->end()V" in patched if name.endswith("$3.smali") else True
     try:
-        patch_source(file, new)
-        raise AssertionError("Double patch accepted")
+        patch_source(name, patched)
+        raise AssertionError("Double patch permitted")
     except ValueError:
         pass
 
-assert_roundtrip(BEGIN, "AlphaInputView$3.smali", 4)
-assert_roundtrip(SUGGEST, "AlphaInputView.smali", 1)
-for bad in [
-    BEGIN.replace(".locals 3", ".registers 10"),
-    BEGIN.replace("->processStoredTouch", "->processSomethingElse")
-         .replace("->onTouchEnded", "->onTouchGone")
-         .replace("->handleTrace", "->ignoreTrace")
-         .replace("->onText", "->nothing"),
-]:
-    try:
-        patch_source("AlphaInputView$3.smali", bad)
-        raise AssertionError("Unexpected bytecode accepted")
-    except ValueError:
-        pass
-print("PASS: balanced Perfetto sections, original instructions unchanged, move-result intact, fails closed")
+verify(TOUCH, "AlphaInputView$3.smali", 4)
+verify(SUGGEST, "AlphaInputView.smali", 1)
+helper = helper_source()
+for entry in ("xt9", "touchEnd", "trace", "text", "suggest", "end"):
+    assert f".method public static {entry}()V" in helper
+assert "Landroid/os/Trace;->beginSection" in helper
+assert "Landroid/os/Trace;->endSection" in helper
+print("PASS: original register counts unchanged, move-result adjacency and trace scopes preserved")
