@@ -37,7 +37,10 @@ for path in root.glob("smali*/com/nuance/**/*.smali"):
                    "path":str(path.relative_to(root)), "focus_calls":focused_calls[:35]})
   if is_target and (("CandidatesBuilderHandler" in owner) or
                     any(t in sig for t in ("handleMessage(", "updateSuggestions(","handleFunctionKey(","touchEnded(",
-                            "getCandidates(","hasPendingBuild(","removePendingBuild("))):
+                            "getCandidates(","hasPendingBuild(","removePendingBuild(",
+                            "displaySuggestions(", "processDeferredSuggestionUpdates(",
+                            "promotingTermPunctOrSingleLetter(", "updateSelection(",
+                            "displayCandidates(", "onBuildResult("))):
    lines=block.splitlines()
    result["exact_methods"].append({"owner":owner,"method":sig,"path":str(path.relative_to(root)),
           "line_count":len(lines), "body":"\n".join(lines[:950]) if len(lines)<951 else
