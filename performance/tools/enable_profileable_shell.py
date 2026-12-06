@@ -14,6 +14,7 @@ ET.register_namespace("android",ANDROID)
 MARKER = "profileable"
 
 def patch_text(text: str) -> str:
+    baseline_root = ET.fromstring(text)
     root = ET.fromstring(text)
     if root.tag != "manifest":
         raise ValueError("Not an Android manifest")
@@ -38,7 +39,7 @@ def patch_text(text: str) -> str:
         return (node.tag, tuple(sorted(node.attrib.items())),
                 (node.text or "").strip(),
                 tuple(semantic_tree(child) for child in node))
-    if semantic_tree(check) != semantic_tree(root):
+    if semantic_tree(check) != semantic_tree(baseline_root):
         raise ValueError("Unexpected manifest change")
     return output
 
